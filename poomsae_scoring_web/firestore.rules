@@ -1,0 +1,73 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // User Profiles - Users can read/write their own profile
+    match /userProfiles/{userId} {
+      allow read: if request.auth != null && request.auth.uid == userId;
+      allow create: if request.auth != null && request.auth.uid == userId;
+      allow update: if request.auth != null && request.auth.uid == userId;
+      allow delete: if request.auth != null && request.auth.uid == userId;
+    }
+    
+    // Projects - Users can read/write their own projects
+    match /projects/{projectId} {
+      allow read: if request.auth != null && (
+        resource == null || 
+        resource.data.createdBy == request.auth.uid
+      );
+      allow list: if request.auth != null;
+      allow create: if request.auth != null && 
+        request.resource.data.createdBy == request.auth.uid;
+      allow update: if request.auth != null && 
+        resource.data.createdBy == request.auth.uid;
+      allow delete: if request.auth != null && 
+        resource.data.createdBy == request.auth.uid;
+    }
+    
+    // Judges scores (for scoring system)
+    match /judges/{document=**} {
+      allow read, write: if request.auth != null;
+    }
+    
+    // Tournaments - Users can read/write their own tournaments
+    match /tournaments/{tournamentId} {
+      allow read: if request.auth != null && (
+        resource == null || 
+        resource.data.createdBy == request.auth.uid
+      );
+      allow list: if request.auth != null;
+      allow create: if request.auth != null && 
+        request.resource.data.createdBy == request.auth.uid;
+      allow update: if request.auth != null && 
+        resource.data.createdBy == request.auth.uid;
+      allow delete: if request.auth != null && 
+        resource.data.createdBy == request.auth.uid;
+      
+      // Players subcollection - Users can read/write players in their own tournaments
+      match /players/{playerId} {
+        allow read: if request.auth != null;
+        allow list: if request.auth != null;
+        allow create: if request.auth != null;
+        allow update: if request.auth != null;
+        allow delete: if request.auth != null;
+      }
+    }
+    
+    // Rooms - Users can manage their own rooms, judges can read
+    match /rooms/{roomId} {
+      allow read: if request.auth != null;
+      allow create: if request.auth != null && 
+        request.resource.data.createdBy == request.auth.uid;
+      allow update: if request.auth != null && 
+        resource.data.createdBy == request.auth.uid;
+      allow delete: if request.auth != null && 
+        resource.data.createdBy == request.auth.uid;
+    }
+    
+    // Default deny all other access
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}
+

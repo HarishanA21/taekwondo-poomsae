@@ -1,0 +1,25 @@
+{
+  "features": [
+    "l_elbow",
+    "r_elbow",
+    "l_shoulder",
+    "r_shoulder",
+    "l_knee",
+    "r_knee",
+    "l_hip",
+    "r_hip",
+    "nose_to_hip_norm"
+  ],
+  "classes": [
+    "step1",
+    "step2",
+    "step3",
+    "step4",
+    "step5",
+    "step6",
+    "step7",
+    "step8"
+  ],
+  "n_estimators": 500,
+  "test_size": 0.25
+}

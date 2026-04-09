@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "683431072124",
+    "project_id": "poomsaescoringjpura",
+    "storage_bucket": "poomsaescoringjpura.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:683431072124:android:47e181ea11b43a579894f9",
+        "android_client_info": {
+          "package_name": "com.example.poomsae_scoring_mobile"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyBLn5wEwOI1CoIUz_l8CXA4OmnlA6S3wIo"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

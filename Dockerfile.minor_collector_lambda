@@ -1,0 +1,9 @@
+FROM public.ecr.aws/lambda/python:3.11
+
+COPY minor_async/requirements.collector.txt /tmp/requirements.txt
+RUN pip install --no-cache-dir -r /tmp/requirements.txt
+
+COPY minor_async ${LAMBDA_TASK_ROOT}/minor_async
+
+CMD ["minor_async.collector_lambda.handler"]
+

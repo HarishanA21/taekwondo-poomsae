@@ -1,0 +1,62 @@
+# General
+.DS_Store
+.DS_Store?
+._*
+.Spotlight-V100
+.Trashes
+ehthumbs.db
+Thumbs.db
+tmp/
+*.log
+
+# Sensitive Identity / Config / Env
+.env
+.env.*
+*accessKeys.csv
+*credentials.csv
+*firebase-adminsdk*.json
+*adminsdk*.json
+*.pem
+
+# Output and data files
+*.mp4
+*.avi
+*.mkv
+*.mov
+latest_realtime_log.json
+realtime_api_messages.json
+
+# IDE / Editor
+.idea/
+.vscode/
+*.swp
+*.swo
+*~
+*.bak
+
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.pytest_cache/
+venv/
+.venv/
+env/
+.env/
+build/
+dist/
+*.egg-info/
+
+# Node
+node_modules/
+
+# OS specific
+.AppleDouble
+.LSOverride
+Icon
+
+# Original
+docs
+*.md
+aws

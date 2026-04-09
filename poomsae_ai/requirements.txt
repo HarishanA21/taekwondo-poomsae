@@ -1,0 +1,6 @@
+# Keep this range aligned with the Jetson edge package so both sides stay compatible.
+firebase-admin>=5.4.0,<7
+boto3>=1.34
+mediapipe==0.10.14
+numpy>=1.19,<2
+opencv-python-headless>=4.8

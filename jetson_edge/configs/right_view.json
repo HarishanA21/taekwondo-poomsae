@@ -1,0 +1,45 @@
+{
+  "firebase": {
+    "database_url": "https://YOUR_PROJECT_ID-default-rtdb.firebaseio.com",
+    "service_account_path": "/opt/poomsae/firebase-service-account.json",
+    "room_id": "PUT_ROOM_ID_HERE"
+  },
+  "camera": {
+    "device_index": 0,
+    "width": 1280,
+    "height": 720,
+    "fps": 30
+  },
+  "model": {
+    "model_path": "models/Right_View/models/Right_View_Model.h5",
+    "runtime": "pose_sequence",
+    "label_map_path": "models/Right_View/models/Right_View_Label.json",
+    "sequence_length": 40,
+    "feature_dim": 99,
+    "frame_stride": 3,
+    "confidence_threshold": 0.3,
+    "expected_sequence": ["step1", "step2", "step3", "step4", "step5", "step6", "step7", "step8", "step9", "step10", "step11", "step12", "step13", "step14", "step15", "step16", "step17", "step18", "step19", "step20", "step21"],
+    "essential_steps": ["step1", "step2", "step3", "step4", "step5", "step6", "step7", "step8", "step9", "step10", "step11", "step12", "step13", "step14", "step15", "step16", "step17", "step18", "step19", "step20", "step21"],
+    "ignored_labels": ["neutral", "start"],
+    "smoothing_window": 5,
+    "stability_required": 2,
+    "target_threshold": 0.4,
+    "skip_threshold": 0.8,
+    "mediapipe_model_complexity": 1,
+    "min_detection_confidence": 0.5,
+    "min_tracking_confidence": 0.5
+  },
+  "output": {
+    "device_id": "nano-right-01",
+    "view": "right",
+    "heartbeat_interval_sec": 2.0,
+    "local_buffer_dir": "/opt/poomsae/buffer",
+    "judge_slot": "Judge05",
+    "write_final_judge_score": false,
+    "first_round_score_path": "judges/poomsae1_left/Judge05",
+    "second_round_score_path": "judges/poomsae2_right/Judge05",
+    "base_accuracy_score": 4.0,
+    "base_presentation_score": 6.0,
+    "major_error_deduction": 0.3
+  }
+}

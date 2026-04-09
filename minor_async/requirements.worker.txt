@@ -1,0 +1,8 @@
+firebase-admin>=5.4.0,<7
+boto3>=1.34
+absl-py
+attrs>=19.1.0
+flatbuffers>=2.0
+numpy>=1.19,<2
+opencv-python-headless>=4.8
+protobuf<5,>=4.25.3

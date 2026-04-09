@@ -1,0 +1,9 @@
+# Use JetPack-provided OpenCV on Jetson Nano:
+#   sudo apt install python3-opencv
+#
+# Install TensorFlow from the NVIDIA Jetson package that matches your JetPack version.
+# Jetson Nano Python environments often lag behind desktop machines.
+# The code only uses basic Admin SDK APIs, so 5.4.0+ is enough.
+firebase-admin>=5.4.0,<7
+mediapipe>=0.10
+numpy>=1.19,<2

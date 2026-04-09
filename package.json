@@ -1,0 +1,14 @@
+{
+  "name": "poomsae-slide-generator",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "slides:generate": "tsx scripts/generate_beautiful_slides.ts"
+  },
+  "dependencies": {
+    "@types/node": "^24.0.0",
+    "pptxgenjs": "^3.12.0",
+    "tsx": "^4.20.0",
+    "typescript": "^6.0.2"
+  }
+}

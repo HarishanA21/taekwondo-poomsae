@@ -1,0 +1,27 @@
+{
+  "firebase": {
+    "database_url": "https://YOUR_PROJECT_ID-default-rtdb.firebaseio.com",
+    "service_account_path": "/home/co_admin/poomsae-sequence/firebase-service-account.json",
+    "room_id": "",
+    "deployment_path": "system/aiDeployments/ring_01"
+  },
+  "camera": {
+    "device_index": 0,
+    "fourcc": "YUYV",
+    "width": 1280,
+    "height": 720,
+    "fps": 30
+  },
+  "api": {
+    "base_url": "https://YOUR_REALTIME_API_HOST",
+    "auth_token": "OPTIONAL_SHARED_TOKEN",
+    "request_timeout_sec": 3.0,
+    "max_fps": 12.0,
+    "jpeg_quality": 85
+  },
+  "output": {
+    "device_id": "capture-front-01",
+    "view": "front",
+    "heartbeat_interval_sec": 2.0
+  }
+}

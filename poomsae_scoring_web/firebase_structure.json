@@ -1,0 +1,48 @@
+{
+  "judges": {
+    "poomsae1_left": {
+      "Judge01": {
+        "Acc": 3.2,
+        "Pres": 5.8
+      },
+      "Judge02": {
+        "Acc": 3.6,
+        "Pres": 5.0
+      },
+      "Judge03": {
+        "Acc": 4.1,
+        "Pres": 5.5
+      },
+      "Judge04": {
+        "Acc": 3.8,
+        "Pres": 5.2
+      },
+      "Judge05": {
+        "Acc": 4.0,
+        "Pres": 5.9
+      }
+    },
+    "poomsae2_right": {
+      "Judge01": {
+        "Acc": 4.2,
+        "Pres": 6.1
+      },
+      "Judge02": {
+        "Acc": 3.9,
+        "Pres": 5.7
+      },
+      "Judge03": {
+        "Acc": 4.5,
+        "Pres": 6.0
+      },
+      "Judge04": {
+        "Acc": 4.0,
+        "Pres": 5.8
+      },
+      "Judge05": {
+        "Acc": 4.3,
+        "Pres": 6.2
+      }
+    }
+  }
+}

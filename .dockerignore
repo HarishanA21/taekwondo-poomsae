@@ -1,0 +1,25 @@
+.git
+__pycache__
+*.pyc
+*.pyo
+*.pyd
+.DS_Store
+.venv
+venv
+node_modules
+deployment/dist
+models/*
+!models/Front_View/
+!models/Front_View/models/
+!models/Front_View/models/Front_View_Model.h5
+!models/Front_View/models/Front_View_Label.json
+!models/Left_View/
+!models/Left_View/models/
+!models/Left_View/models/Left_View_Model.h5
+!models/Left_View/models/Left_View_Label.json
+poomsae_scoring_mobile
+poomsae_scoring_mobile copy
+poomsae_scoring_mobile copy 2
+poomsae_scoring_web
+poomsae_scoring_web copy
+poomsae_scoring_web copy 2

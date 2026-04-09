@@ -1,0 +1,7 @@
+On your Jetson Nano:
+Copy models/Back_View_Model.onnx, models/Back_View_Label.json, and run_jetson_nano.py to the Jetson
+Install: pip3 install onnxruntime-gpu mediapipe
+Run: python3 run_jetson_nano.py --camera usb
+The script supports both USB webcam and CSI camera (--camera csi). If ONNX+TensorRT doesn't work on your Nano, fallback with --backend tflite.
+
+See the full guide in JETSON_DEPLOY_GUIDE.md for swap setup, troubleshooting, and performance tips.

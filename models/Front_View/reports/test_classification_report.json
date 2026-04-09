@@ -1,0 +1,128 @@
+{
+  "neutral": {
+    "precision": 0.9076923076923077,
+    "recall": 1.0,
+    "f1-score": 0.9516129032258065,
+    "support": 177.0
+  },
+  "start": {
+    "precision": 0.0,
+    "recall": 0.0,
+    "f1-score": 0.0,
+    "support": 18.0
+  },
+  "step10": {
+    "precision": 1.0,
+    "recall": 1.0,
+    "f1-score": 1.0,
+    "support": 24.0
+  },
+  "step11": {
+    "precision": 1.0,
+    "recall": 1.0,
+    "f1-score": 1.0,
+    "support": 69.0
+  },
+  "step13": {
+    "precision": 1.0,
+    "recall": 1.0,
+    "f1-score": 1.0,
+    "support": 39.0
+  },
+  "step15": {
+    "precision": 1.0,
+    "recall": 0.7857142857142857,
+    "f1-score": 0.88,
+    "support": 84.0
+  },
+  "step16": {
+    "precision": 0.90625,
+    "recall": 0.8787878787878788,
+    "f1-score": 0.8923076923076924,
+    "support": 99.0
+  },
+  "step18": {
+    "precision": 0.18292682926829268,
+    "recall": 1.0,
+    "f1-score": 0.30927835051546393,
+    "support": 15.0
+  },
+  "step19": {
+    "precision": 0.9142857142857143,
+    "recall": 0.6564102564102564,
+    "f1-score": 0.764179104477612,
+    "support": 195.0
+  },
+  "step2": {
+    "precision": 1.0,
+    "recall": 1.0,
+    "f1-score": 1.0,
+    "support": 33.0
+  },
+  "step20": {
+    "precision": 0.92,
+    "recall": 1.0,
+    "f1-score": 0.9583333333333334,
+    "support": 69.0
+  },
+  "step21": {
+    "precision": 1.0,
+    "recall": 0.9534883720930233,
+    "f1-score": 0.9761904761904762,
+    "support": 129.0
+  },
+  "step3": {
+    "precision": 1.0,
+    "recall": 0.8,
+    "f1-score": 0.8888888888888888,
+    "support": 45.0
+  },
+  "step4": {
+    "precision": 1.0,
+    "recall": 1.0,
+    "f1-score": 1.0,
+    "support": 33.0
+  },
+  "step5": {
+    "precision": 0.9090909090909091,
+    "recall": 1.0,
+    "f1-score": 0.9523809523809523,
+    "support": 60.0
+  },
+  "step7": {
+    "precision": 1.0,
+    "recall": 0.9393939393939394,
+    "f1-score": 0.96875,
+    "support": 99.0
+  },
+  "step8": {
+    "precision": 1.0,
+    "recall": 1.0,
+    "f1-score": 1.0,
+    "support": 24.0
+  },
+  "step9": {
+    "precision": 1.0,
+    "recall": 1.0,
+    "f1-score": 1.0,
+    "support": 84.0
+  },
+  "micro avg": {
+    "precision": 0.9076682316118936,
+    "recall": 0.8950617283950617,
+    "f1-score": 0.9013209013209014,
+    "support": 1296.0
+  },
+  "macro avg": {
+    "precision": 0.8744580977965124,
+    "recall": 0.8896552629110768,
+    "f1-score": 0.8634400945177904,
+    "support": 1296.0
+  },
+  "weighted avg": {
+    "precision": 0.935521110904114,
+    "recall": 0.8950617283950617,
+    "f1-score": 0.9069835838053427,
+    "support": 1296.0
+  }
+}

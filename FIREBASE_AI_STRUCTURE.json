@@ -1,0 +1,142 @@
+{
+  "system": {
+    "aiDeployments": {
+      "ring_01": {
+        "front": {
+          "currentRoomId": "ROOM_ID_HERE",
+          "apiBaseUrl": "https://YOUR_REALTIME_API_HOST",
+          "updatedAt": "2026-03-26T10:00:00Z"
+        },
+        "left": {
+          "currentRoomId": "ROOM_ID_HERE",
+          "apiBaseUrl": "https://YOUR_REALTIME_API_HOST",
+          "updatedAt": "2026-03-26T10:00:00Z"
+        },
+        "aggregator": {
+          "currentRoomId": "ROOM_ID_HERE",
+          "updatedAt": "2026-03-26T10:00:00Z"
+        }
+      }
+    }
+  },
+  "rooms": {
+    "ROOM_ID_HERE": {
+      "startSignal": {
+        "judgeId": null,
+        "currentPlayer": {
+          "id": "player_001",
+          "name": "Player One",
+          "teamName": "Team A",
+          "coachName": "Coach A"
+        },
+        "poomsae01": "poomsae_01",
+        "poomsae02": "poomsae_02",
+        "round": "firstRound",
+        "timestamp": "2026-03-23T10:15:00Z"
+      },
+      "timerSignal": {
+        "action": "start",
+        "remainingSeconds": 60,
+        "round": "firstRound",
+        "timestamp": "2026-03-23T10:15:01Z"
+      },
+      "resetSignal": null,
+      "edgeDevices": {
+        "nano-front-01": {
+          "deviceId": "nano-front-01",
+          "view": "front",
+          "status": "idle",
+          "lastSeen": "2026-03-23T10:14:50Z",
+          "currentSessionId": null
+        }
+      },
+      "ai": {
+        "currentSession": {
+          "sessionId": "ROOM_player_001_poomsae_01_firstRound_20260323T101501Z",
+          "roomId": "ROOM_ID_HERE",
+          "playerId": "player_001",
+          "playerName": "Player One",
+          "poomsaeId": "poomsae_01",
+          "round": "firstRound",
+          "deviceId": "nano-front-01",
+          "view": "front",
+          "startedAt": "2026-03-23T10:15:01Z",
+          "status": "live"
+        },
+        "events": {
+          "SESSION_ID_HERE": {
+            "step1_front_1": {
+              "sessionId": "SESSION_ID_HERE",
+              "playerId": "player_001",
+              "playerName": "Player One",
+              "poomsaeId": "poomsae_01",
+              "round": "firstRound",
+              "deviceId": "nano-front-01",
+              "view": "front",
+              "eventType": "step_capture",
+              "stepId": "step1",
+              "expectedStep": "step1",
+              "reason": "expected_step",
+              "confidence": 0.92,
+              "timestamp": "2026-03-23T10:15:08Z",
+              "imagePath": "/opt/poomsae/buffer/SESSION_ID_HERE/step1_front.jpg"
+            }
+          }
+        },
+        "deviceScores": {
+          "SESSION_ID_HERE": {
+            "nano-front-01": {
+              "sessionId": "SESSION_ID_HERE",
+              "playerId": "player_001",
+              "playerName": "Player One",
+              "poomsaeId": "poomsae_01",
+              "round": "firstRound",
+              "deviceId": "nano-front-01",
+              "view": "front",
+              "majorErrorEvents": 0,
+              "majorErrorUnits": 0,
+              "capturedSteps": ["step1", "step2"],
+              "accuracyScore": 4.0,
+              "presentationScore": 6.0,
+              "endedAt": "2026-03-23T10:16:00Z",
+              "status": "completed"
+            }
+          }
+        },
+        "cloudStepResults": {
+          "SESSION_ID_HERE": {
+            "step1": {
+              "poomsaeId": "poomsae_01",
+              "stepId": "step1",
+              "minorErrorDetected": false,
+              "deduction": 0.0
+            }
+          }
+        },
+        "finalJudgeScores": {
+          "SESSION_ID_HERE": {
+            "sessionId": "SESSION_ID_HERE",
+            "playerId": "player_001",
+            "playerName": "Player One",
+            "poomsaeId": "poomsae_01",
+            "round": "firstRound",
+            "majorErrorUnits": 0,
+            "minorErrorSteps": [],
+            "accuracyScore": 4.0,
+            "presentationScore": 6.0,
+            "source": "cloud_aggregator"
+          }
+        }
+      }
+    }
+  },
+  "judges": {
+    "poomsae1_left": {
+      "Judge05": {
+        "Acc": 4.0,
+        "Pres": 6.0,
+        "source": "cloud_aggregator"
+      }
+    }
+  }
+}

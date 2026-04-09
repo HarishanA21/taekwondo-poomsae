@@ -1,0 +1,69 @@
+{
+  "rules": {
+    "rooms": {
+      ".read": true,
+      "$roomId": {
+        ".read": true,
+        ".write": "auth != null",
+        "judges": {
+          ".read": true,
+          "$judgeId": {
+            ".read": true,
+            ".write": true,
+            "status": {
+              ".write": true
+            },
+            "deviceId": {
+              ".write": true
+            },
+            "connectedAt": {
+              ".write": true
+            },
+            "email": {
+              ".write": "auth != null"
+            },
+            "password": {
+              ".write": "auth != null"
+            }
+          }
+        },
+        "startSignal": {
+          ".read": true,
+          ".write": "auth != null"
+        },
+        "totalJudges": {
+          ".read": true,
+          ".write": "auth != null"
+        },
+        "tournamentId": {
+          ".read": true,
+          ".write": "auth != null"
+        },
+        "tournamentName": {
+          ".read": true,
+          ".write": "auth != null"
+        },
+        "status": {
+          ".read": true,
+          ".write": "auth != null"
+        },
+        "createdAt": {
+          ".read": true,
+          ".write": "auth != null"
+        }
+      }
+    },
+    "judges": {
+      ".read": true,
+      ".write": true,
+      "poomsae1_left": {
+        ".read": true,
+        ".write": true
+      },
+      "poomsae2_right": {
+        ".read": true,
+        ".write": true
+      }
+    }
+  }
+}
