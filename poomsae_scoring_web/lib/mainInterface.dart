@@ -17,6 +17,7 @@ class MainInterface extends StatefulWidget {
   final String? playerId;
   final Tournament? tournament;
   final int roundTimeSeconds;
+  final int breakTimeSeconds;
 
   const MainInterface({
     super.key,
@@ -29,6 +30,7 @@ class MainInterface extends StatefulWidget {
     this.playerId,
     this.tournament,
     this.roundTimeSeconds = 60,
+    this.breakTimeSeconds = 30,
   });
 
   @override
@@ -45,9 +47,17 @@ class _MainInterfaceState extends State<MainInterface> with SingleTickerProvider
   // Database reference
   final DatabaseReference _database = FirebaseDatabase.instance.ref();
 
-  // Judge scores - these will be updated from Firebase
-  double rightJ1acc = 0.0, rightJ1pres = 0.0, rightJ2acc = 0.0, rightJ2pres = 0.0, rightJ3acc = 0.0, rightJ3pres = 0.0, rightJ4acc = 0.0, rightJ4pres = 0.0, rightJ5acc = 0.0, rightJ5pres = 0.0;
-  double leftJ1acc = 0.0, leftJ1pres = 0.0, leftJ2acc = 0.0, leftJ2pres = 0.0, leftJ3acc = 0.0, leftJ3pres = 0.0, leftJ4acc = 0.0, leftJ4pres = 0.0, leftJ5acc = 0.0, leftJ5pres = 0.0;
+  // Number of judges for this room (read from Firebase `rooms/{roomId}/totalJudges`).
+  // Supports any count from 1 to 20 - the UI and all calculations adapt to this value.
+  int numJudges = 5;
+  StreamSubscription<DatabaseEvent>? _totalJudgesSub;
+
+  // Judge scores - lists of length [numJudges], updated from Firebase.
+  // Index 0 == "Judge01"/J1, index 1 == "Judge02"/J2, ...
+  List<double> leftAcc = List<double>.filled(5, 0.0);
+  List<double> leftPres = List<double>.filled(5, 0.0);
+  List<double> rightAcc = List<double>.filled(5, 0.0);
+  List<double> rightPres = List<double>.filled(5, 0.0);
 
   double totalPoints = 0.0, poomsae1AveAcc = 0.0, poomsae1AvePres = 0.0, poomsae1total = 0.0, poomsae2AveAcc = 0.0, poomsae2AvePres = 0.0, poomsae2total = 0.0;
 
@@ -55,9 +65,10 @@ class _MainInterfaceState extends State<MainInterface> with SingleTickerProvider
   String gameState = 'idle'; // idle, firstRound, waitingFirstScore, showFirstResult, breakTime, prepareSecondRound, secondRound, waitingFinalScore, showFinalResult
   int remainingSeconds = 60; // Timer in seconds
   int get roundTimeSeconds => widget.roundTimeSeconds;
+  int get breakTimeSeconds => widget.breakTimeSeconds;
   bool isTimerRunning = false;
   bool showScores = false; // Control score visibility
-  bool allScoresFilled = false; // Check if all 10 scores are non-zero
+  bool allScoresFilled = false; // True when every judge's acc & pres are non-zero
   bool showUpdateButton = false; // Show Update button when scores are ready
   
   @override
@@ -77,6 +88,8 @@ class _MainInterfaceState extends State<MainInterface> with SingleTickerProvider
       CurvedAnimation(parent: _rotationController, curve: Curves.easeInOut)
     );
     
+    // Read the judge count for this room, then listen for changes
+    _setupJudgeCountListener();
     // Set up Firebase listeners for scores from mobile apps
     _setupFirebaseListeners();
     _startTimerTick();
@@ -91,7 +104,96 @@ class _MainInterfaceState extends State<MainInterface> with SingleTickerProvider
   void dispose() {
     _rotationController.dispose();
     _dotAnimationTimer?.cancel();
+    _totalJudgesSub?.cancel();
     super.dispose();
+  }
+
+  // ---------------------------------------------------------------------------
+  // Judge-count handling (supports 1-20 judges)
+  // ---------------------------------------------------------------------------
+
+  // Listen to `rooms/{roomId}/totalJudges` so the interface always matches the
+  // number of judges configured for this room.
+  void _setupJudgeCountListener() {
+    if (widget.roomId == null) return;
+    _totalJudgesSub = _database
+        .child('rooms/${widget.roomId}/totalJudges')
+        .onValue
+        .listen((event) {
+      if (event.snapshot.exists && event.snapshot.value != null) {
+        final count = (event.snapshot.value as num).toInt();
+        if (count > 0 && count != numJudges) {
+          setState(() {
+            _setNumJudges(count);
+          });
+          print('👥 Judge count updated to $numJudges');
+        }
+      }
+    }, onError: (error) {
+      print('Error listening to totalJudges: $error');
+    });
+  }
+
+  // Resize all score lists to match the new judge count, keeping any values
+  // already collected for the lower-indexed judges.
+  void _setNumJudges(int count) {
+    numJudges = count;
+    leftAcc = _resized(leftAcc, count);
+    leftPres = _resized(leftPres, count);
+    rightAcc = _resized(rightAcc, count);
+    rightPres = _resized(rightPres, count);
+  }
+
+  List<double> _resized(List<double> src, int len) {
+    return List<double>.generate(len, (i) => i < src.length ? src[i] : 0.0);
+  }
+
+  // Firebase key for a judge index (0 -> "Judge01", 1 -> "Judge02", ...).
+  String _judgeKey(int index) => 'Judge${(index + 1).toString().padLeft(2, '0')}';
+
+  // A map of zeroed scores for every judge, used to (re)initialise a round.
+  Map<String, dynamic> _emptyScoreMap() {
+    final map = <String, dynamic>{};
+    for (int i = 0; i < numJudges; i++) {
+      map[_judgeKey(i)] = {'Acc': 0, 'Pres': 0};
+    }
+    return map;
+  }
+
+  // True when every judge has submitted a non-zero score.
+  bool _allFilled(List<double> scores) {
+    return scores.length == numJudges &&
+        numJudges > 0 &&
+        scores.every((s) => s != 0.0);
+  }
+
+  // Official World Taekwondo trimmed mean: with 3+ judges drop the single
+  // highest and single lowest score then average the rest. With only 1-2
+  // judges (nothing can be dropped) average all of them.
+  double _trimmedMean(List<double> scores) {
+    if (scores.isEmpty) return 0.0;
+    final sorted = List<double>.from(scores)..sort();
+    final List<double> kept =
+        sorted.length >= 3 ? sorted.sublist(1, sorted.length - 1) : sorted;
+    final sum = kept.fold<double>(0.0, (a, b) => a + b);
+    return sum / kept.length;
+  }
+
+  // Color for a single judge's box: red marks the dropped (lowest/highest)
+  // scores once everyone has scored, green marks the counted ones. Before all
+  // scores are in - or when there are too few judges to drop any - the default
+  // (orange for accuracy, yellow for presentation) is used.
+  Color _scoreColor(List<double> scores, int judgeIndex, Color defaultColor) {
+    if (!_allFilled(scores) || scores.length < 3) return defaultColor;
+    final indexed = [
+      for (int i = 0; i < scores.length; i++) MapEntry(i, scores[i])
+    ];
+    indexed.sort((a, b) => a.value.compareTo(b.value));
+    final sortedIndex = indexed.indexWhere((e) => e.key == judgeIndex);
+    if (sortedIndex == 0 || sortedIndex == scores.length - 1) {
+      return Colors.red;
+    }
+    return Colors.green;
   }
 
   void _startTimerTick() {
@@ -128,7 +230,8 @@ class _MainInterfaceState extends State<MainInterface> with SingleTickerProvider
         await _database.child('rooms/${widget.roomId}/resetSignal').remove();
         await _database.child('rooms/${widget.roomId}/startSignal').remove();
         await _database.child('rooms/${widget.roomId}/timerSignal').remove();
-        print('✅ Cleared old signals (reset, start, timer)');
+        await _database.child('rooms/${widget.roomId}/endSignal').remove();
+        print('✅ Cleared old signals (reset, start, timer, end)');
       } catch (e) {
         print('⚠️ Error clearing old signals: $e');
       }
@@ -174,42 +277,23 @@ class _MainInterfaceState extends State<MainInterface> with SingleTickerProvider
     // Reset all scores in Firebase to 0 before starting
     try {
       // Reset Poomsae 1 Left scores
-      await _database.child('judges/poomsae1_left').set({
-        'Judge01': {'Acc': 0, 'Pres': 0},
-        'Judge02': {'Acc': 0, 'Pres': 0},
-        'Judge03': {'Acc': 0, 'Pres': 0},
-        'Judge04': {'Acc': 0, 'Pres': 0},
-        'Judge05': {'Acc': 0, 'Pres': 0},
-      });
-      
+      await _database.child('judges/poomsae1_left').set(_emptyScoreMap());
+
       // Reset Poomsae 2 Right scores
-      await _database.child('judges/poomsae2_right').set({
-        'Judge01': {'Acc': 0, 'Pres': 0},
-        'Judge02': {'Acc': 0, 'Pres': 0},
-        'Judge03': {'Acc': 0, 'Pres': 0},
-        'Judge04': {'Acc': 0, 'Pres': 0},
-        'Judge05': {'Acc': 0, 'Pres': 0},
-      });
-      
+      await _database.child('judges/poomsae2_right').set(_emptyScoreMap());
+
       print('✅ Firebase scores cleared before starting round');
     } catch (e) {
       print('❌ Error clearing Firebase scores: $e');
     }
-    
+
     // Reset local scores
     setState(() {
-      leftJ1acc = 0.0; leftJ1pres = 0.0;
-      leftJ2acc = 0.0; leftJ2pres = 0.0;
-      leftJ3acc = 0.0; leftJ3pres = 0.0;
-      leftJ4acc = 0.0; leftJ4pres = 0.0;
-      leftJ5acc = 0.0; leftJ5pres = 0.0;
-      
-      rightJ1acc = 0.0; rightJ1pres = 0.0;
-      rightJ2acc = 0.0; rightJ2pres = 0.0;
-      rightJ3acc = 0.0; rightJ3pres = 0.0;
-      rightJ4acc = 0.0; rightJ4pres = 0.0;
-      rightJ5acc = 0.0; rightJ5pres = 0.0;
-      
+      leftAcc = List<double>.filled(numJudges, 0.0);
+      leftPres = List<double>.filled(numJudges, 0.0);
+      rightAcc = List<double>.filled(numJudges, 0.0);
+      rightPres = List<double>.filled(numJudges, 0.0);
+
       totalPoints = 0.0;
       poomsae1AveAcc = 0.0;
       poomsae1AvePres = 0.0;
@@ -265,8 +349,11 @@ class _MainInterfaceState extends State<MainInterface> with SingleTickerProvider
       showUpdateButton = false;
     });
     _startDotAnimation();
+    // Judges may have submitted during the round - if everything is already
+    // in, show the Update button immediately instead of waiting for a new event.
+    _refreshUpdateButton();
   }
-  
+
   void _updateFirstScore() {
     _stopDotAnimation();
     setState(() {
@@ -275,23 +362,23 @@ class _MainInterfaceState extends State<MainInterface> with SingleTickerProvider
       showUpdateButton = false;
     });
   }
-  
+
   void _startBreakTime() {
     setState(() {
       gameState = 'breakTime';
-      remainingSeconds = 30; // 30 seconds break
+      remainingSeconds = breakTimeSeconds; // configurable break duration
       isTimerRunning = true;
       showScores = false;
     });
   }
-  
+
   void _prepareSecondRound() {
     setState(() {
       gameState = 'prepareSecondRound';
       isTimerRunning = false;
     });
   }
-  
+
   void _waitForFinalScore() {
     setState(() {
       gameState = 'waitingFinalScore';
@@ -300,6 +387,25 @@ class _MainInterfaceState extends State<MainInterface> with SingleTickerProvider
       showUpdateButton = false;
     });
     _startDotAnimation();
+    // Show the Update button right away if all final scores already arrived.
+    _refreshUpdateButton();
+  }
+
+  // Decide whether the Update button should be visible based on the current
+  // waiting state and whether every judge has submitted. Used both when a new
+  // score arrives and when the round timer ends after scores were entered early.
+  void _refreshUpdateButton() {
+    bool show = false;
+    if (gameState == 'waitingFirstScore') {
+      show = _checkLeftAccuracyFilled() && _checkLeftPresentationFilled();
+    } else if (gameState == 'waitingFinalScore') {
+      show = _checkRightAccuracyFilled() && _checkRightPresentationFilled();
+    }
+    if (show != showUpdateButton) {
+      setState(() {
+        showUpdateButton = show;
+      });
+    }
   }
   
   void _startDotAnimation() {
@@ -391,27 +497,18 @@ class _MainInterfaceState extends State<MainInterface> with SingleTickerProvider
       
       // Reset only Poomsae 2 (Right) scores in Firebase before second round
       try {
-        await _database.child('judges/poomsae2_right').set({
-          'Judge01': {'Acc': 0, 'Pres': 0},
-          'Judge02': {'Acc': 0, 'Pres': 0},
-          'Judge03': {'Acc': 0, 'Pres': 0},
-          'Judge04': {'Acc': 0, 'Pres': 0},
-          'Judge05': {'Acc': 0, 'Pres': 0},
-        });
-        
+        await _database.child('judges/poomsae2_right').set(_emptyScoreMap());
+
         print('✅ Poomsae 2 scores cleared before second round');
       } catch (e) {
         print('❌ Error clearing Poomsae 2 scores: $e');
       }
-      
+
       setState(() {
         // Reset only right side local scores
-        rightJ1acc = 0.0; rightJ1pres = 0.0;
-        rightJ2acc = 0.0; rightJ2pres = 0.0;
-        rightJ3acc = 0.0; rightJ3pres = 0.0;
-        rightJ4acc = 0.0; rightJ4pres = 0.0;
-        rightJ5acc = 0.0; rightJ5pres = 0.0;
-        
+        rightAcc = List<double>.filled(numJudges, 0.0);
+        rightPres = List<double>.filled(numJudges, 0.0);
+
         poomsae2AveAcc = 0.0;
         poomsae2AvePres = 0.0;
         poomsae2total = 0.0;
@@ -429,7 +526,21 @@ class _MainInterfaceState extends State<MainInterface> with SingleTickerProvider
       isTimerRunning = false;
       showScores = true;
     });
-    
+
+    // Tell the mobile judges the match is over so they leave the waiting screen
+    // and return to the status (online/offline) screen for the next match.
+    if (widget.roomId != null) {
+      try {
+        await _database.child('rooms/${widget.roomId}/endSignal').set({
+          'action': 'matchEnded',
+          'timestamp': DateTime.now().toIso8601String(),
+        });
+        print('✅ End signal sent to mobile apps');
+      } catch (e) {
+        print('❌ Error sending end signal: $e');
+      }
+    }
+
     // Navigate back to tournament execution screen and update player score
     if (widget.tournament != null && widget.roomId != null && widget.playerId != null && mounted) {
       // Update player score in Firestore
@@ -597,48 +708,29 @@ class _MainInterfaceState extends State<MainInterface> with SingleTickerProvider
     // Reset all scores in Firebase to 0
     try {
       // Reset Poomsae 1 Left scores
-      await _database.child('judges/poomsae1_left').set({
-        'Judge01': {'Acc': 0, 'Pres': 0},
-        'Judge02': {'Acc': 0, 'Pres': 0},
-        'Judge03': {'Acc': 0, 'Pres': 0},
-        'Judge04': {'Acc': 0, 'Pres': 0},
-        'Judge05': {'Acc': 0, 'Pres': 0},
-      });
-      
+      await _database.child('judges/poomsae1_left').set(_emptyScoreMap());
+
       // Reset Poomsae 2 Right scores
-      await _database.child('judges/poomsae2_right').set({
-        'Judge01': {'Acc': 0, 'Pres': 0},
-        'Judge02': {'Acc': 0, 'Pres': 0},
-        'Judge03': {'Acc': 0, 'Pres': 0},
-        'Judge04': {'Acc': 0, 'Pres': 0},
-        'Judge05': {'Acc': 0, 'Pres': 0},
-      });
-      
+      await _database.child('judges/poomsae2_right').set(_emptyScoreMap());
+
       print('✅ Firebase scores reset to 0');
     } catch (e) {
       print('❌ Error resetting Firebase scores: $e');
     }
-    
+
     setState(() {
       gameState = 'idle';
       remainingSeconds = roundTimeSeconds;
       isTimerRunning = false;
       showScores = false;
       allScoresFilled = false;
-      
+
       // Reset local scores
-      leftJ1acc = 0.0; leftJ1pres = 0.0;
-      leftJ2acc = 0.0; leftJ2pres = 0.0;
-      leftJ3acc = 0.0; leftJ3pres = 0.0;
-      leftJ4acc = 0.0; leftJ4pres = 0.0;
-      leftJ5acc = 0.0; leftJ5pres = 0.0;
-      
-      rightJ1acc = 0.0; rightJ1pres = 0.0;
-      rightJ2acc = 0.0; rightJ2pres = 0.0;
-      rightJ3acc = 0.0; rightJ3pres = 0.0;
-      rightJ4acc = 0.0; rightJ4pres = 0.0;
-      rightJ5acc = 0.0; rightJ5pres = 0.0;
-      
+      leftAcc = List<double>.filled(numJudges, 0.0);
+      leftPres = List<double>.filled(numJudges, 0.0);
+      rightAcc = List<double>.filled(numJudges, 0.0);
+      rightPres = List<double>.filled(numJudges, 0.0);
+
       totalPoints = 0.0;
       poomsae1AveAcc = 0.0;
       poomsae1AvePres = 0.0;
@@ -667,27 +759,18 @@ class _MainInterfaceState extends State<MainInterface> with SingleTickerProvider
     
     // Reset only Poomsae 2 (Right) scores in Firebase to 0
     try {
-      await _database.child('judges/poomsae2_right').set({
-        'Judge01': {'Acc': 0, 'Pres': 0},
-        'Judge02': {'Acc': 0, 'Pres': 0},
-        'Judge03': {'Acc': 0, 'Pres': 0},
-        'Judge04': {'Acc': 0, 'Pres': 0},
-        'Judge05': {'Acc': 0, 'Pres': 0},
-      });
-      
+      await _database.child('judges/poomsae2_right').set(_emptyScoreMap());
+
       print('✅ Poomsae 2 scores reset to 0');
     } catch (e) {
       print('❌ Error resetting Poomsae 2 scores: $e');
     }
-    
+
     setState(() {
       // Keep first round scores, reset only second round
-      rightJ1acc = 0.0; rightJ1pres = 0.0;
-      rightJ2acc = 0.0; rightJ2pres = 0.0;
-      rightJ3acc = 0.0; rightJ3pres = 0.0;
-      rightJ4acc = 0.0; rightJ4pres = 0.0;
-      rightJ5acc = 0.0; rightJ5pres = 0.0;
-      
+      rightAcc = List<double>.filled(numJudges, 0.0);
+      rightPres = List<double>.filled(numJudges, 0.0);
+
       poomsae2AveAcc = 0.0;
       poomsae2AvePres = 0.0;
       poomsae2total = 0.0;
@@ -703,36 +786,16 @@ class _MainInterfaceState extends State<MainInterface> with SingleTickerProvider
     });
   }
 
-  bool _checkLeftAccuracyFilled() {
-    // Check if all 5 accuracy scores are non-zero
-    return leftJ1acc != 0.0 && leftJ2acc != 0.0 && leftJ3acc != 0.0 && 
-           leftJ4acc != 0.0 && leftJ5acc != 0.0;
-  }
-  
-  bool _checkLeftPresentationFilled() {
-    // Check if all 5 presentation scores are non-zero
-    return leftJ1pres != 0.0 && leftJ2pres != 0.0 && leftJ3pres != 0.0 && 
-           leftJ4pres != 0.0 && leftJ5pres != 0.0;
-  }
-  
-  bool _checkRightAccuracyFilled() {
-    return rightJ1acc != 0.0 && rightJ2acc != 0.0 && rightJ3acc != 0.0 && 
-           rightJ4acc != 0.0 && rightJ5acc != 0.0;
-  }
-  
-  bool _checkRightPresentationFilled() {
-    return rightJ1pres != 0.0 && rightJ2pres != 0.0 && rightJ3pres != 0.0 && 
-           rightJ4pres != 0.0 && rightJ5pres != 0.0;
-  }
-  
+  // Every judge has submitted a non-zero score for each category below.
+  bool _checkLeftAccuracyFilled() => _allFilled(leftAcc);
+  bool _checkLeftPresentationFilled() => _allFilled(leftPres);
+  bool _checkRightAccuracyFilled() => _allFilled(rightAcc);
+  bool _checkRightPresentationFilled() => _allFilled(rightPres);
+
   void _checkIfAllScoresFilled() {
-    // Check if all 10 scores (5 judges x 2 scores) are non-zero
-    bool filled = leftJ1acc != 0.0 && leftJ1pres != 0.0 &&
-                  leftJ2acc != 0.0 && leftJ2pres != 0.0 &&
-                  leftJ3acc != 0.0 && leftJ3pres != 0.0 &&
-                  leftJ4acc != 0.0 && leftJ4pres != 0.0 &&
-                  leftJ5acc != 0.0 && leftJ5pres != 0.0;
-    
+    // Check that every judge has filled both accuracy and presentation (left side)
+    bool filled = _allFilled(leftAcc) && _allFilled(leftPres);
+
     if (filled != allScoresFilled) {
       setState(() {
         allScoresFilled = filled;
@@ -750,114 +813,20 @@ class _MainInterfaceState extends State<MainInterface> with SingleTickerProvider
     return 0.0;
   }
 
-  // Get color for accuracy score (red for first/last in sorted array only, green for middle 3)
-  Color _getLeftAccuracyColor(double score, int judgeIndex) {
-    // Only apply color coding if all 5 accuracy scores are filled
-    if (!_checkLeftAccuracyFilled()) {
-      return Colors.orange; // Default color when not all filled
-    }
-    
-    // Create list of scores with their original indices
-    List<MapEntry<int, double>> indexedScores = [
-      MapEntry(0, leftJ1acc),
-      MapEntry(1, leftJ2acc),
-      MapEntry(2, leftJ3acc),
-      MapEntry(3, leftJ4acc),
-      MapEntry(4, leftJ5acc),
-    ];
-    
-    // Sort by score value
-    indexedScores.sort((a, b) => a.value.compareTo(b.value));
-    
-    // Check if this judge's index is at position 0 (lowest) or 4 (highest) in sorted array
-    int sortedIndex = indexedScores.indexWhere((entry) => entry.key == judgeIndex);
-    
-    if (sortedIndex == 0 || sortedIndex == 4) {
-      return Colors.red;
-    }
-    return Colors.green;
-  }
-  
-  Color _getLeftPresentationColor(double score, int judgeIndex) {
-    // Only apply color coding if all 5 presentation scores are filled
-    if (!_checkLeftPresentationFilled()) {
-      return Colors.yellow; // Default color when not all filled
-    }
-    
-    // Create list of scores with their original indices
-    List<MapEntry<int, double>> indexedScores = [
-      MapEntry(0, leftJ1pres),
-      MapEntry(1, leftJ2pres),
-      MapEntry(2, leftJ3pres),
-      MapEntry(3, leftJ4pres),
-      MapEntry(4, leftJ5pres),
-    ];
-    
-    // Sort by score value
-    indexedScores.sort((a, b) => a.value.compareTo(b.value));
-    
-    // Check if this judge's index is at position 0 (lowest) or 4 (highest) in sorted array
-    int sortedIndex = indexedScores.indexWhere((entry) => entry.key == judgeIndex);
-    
-    if (sortedIndex == 0 || sortedIndex == 4) {
-      return Colors.red;
-    }
-    return Colors.green;
-  }
-  
-  Color _getRightAccuracyColor(double score, int judgeIndex) {
-    // Only apply color coding if all 5 accuracy scores are filled
-    if (!_checkRightAccuracyFilled()) {
-      return Colors.orange; // Default color when not all filled
-    }
-    
-    // Create list of scores with their original indices
-    List<MapEntry<int, double>> indexedScores = [
-      MapEntry(0, rightJ1acc),
-      MapEntry(1, rightJ2acc),
-      MapEntry(2, rightJ3acc),
-      MapEntry(3, rightJ4acc),
-      MapEntry(4, rightJ5acc),
-    ];
-    
-    // Sort by score value
-    indexedScores.sort((a, b) => a.value.compareTo(b.value));
-    
-    // Check if this judge's index is at position 0 (lowest) or 4 (highest) in sorted array
-    int sortedIndex = indexedScores.indexWhere((entry) => entry.key == judgeIndex);
-    
-    if (sortedIndex == 0 || sortedIndex == 4) {
-      return Colors.red;
-    }
-    return Colors.green;
-  }
-  
-  Color _getRightPresentationColor(double score, int judgeIndex) {
-    // Only apply color coding if all 5 presentation scores are filled
-    if (!_checkRightPresentationFilled()) {
-      return Colors.yellow; // Default color when not all filled
-    }
-    
-    // Create list of scores with their original indices
-    List<MapEntry<int, double>> indexedScores = [
-      MapEntry(0, rightJ1pres),
-      MapEntry(1, rightJ2pres),
-      MapEntry(2, rightJ3pres),
-      MapEntry(3, rightJ4pres),
-      MapEntry(4, rightJ5pres),
-    ];
-    
-    // Sort by score value
-    indexedScores.sort((a, b) => a.value.compareTo(b.value));
-    
-    // Check if this judge's index is at position 0 (lowest) or 4 (highest) in sorted array
-    int sortedIndex = indexedScores.indexWhere((entry) => entry.key == judgeIndex);
-    
-    if (sortedIndex == 0 || sortedIndex == 4) {
-      return Colors.red;
-    }
-    return Colors.green;
-  }
+  // Color coding: the dropped (lowest/highest) scores are red, the counted
+  // ones green - see [_scoreColor]. Default is orange (accuracy) / yellow
+  // (presentation) until all judges have scored.
+  Color _getLeftAccuracyColor(double score, int judgeIndex) =>
+      _scoreColor(leftAcc, judgeIndex, Colors.orange);
+
+  Color _getLeftPresentationColor(double score, int judgeIndex) =>
+      _scoreColor(leftPres, judgeIndex, Colors.yellow);
+
+  Color _getRightAccuracyColor(double score, int judgeIndex) =>
+      _scoreColor(rightAcc, judgeIndex, Colors.orange);
+
+  Color _getRightPresentationColor(double score, int judgeIndex) =>
+      _scoreColor(rightPres, judgeIndex, Colors.yellow);
 
   String _getTimerDisplay() {
     int minutes = remainingSeconds ~/ 60;
@@ -904,49 +873,19 @@ class _MainInterfaceState extends State<MainInterface> with SingleTickerProvider
           final data = event.snapshot.value as Map<dynamic, dynamic>;
           print('Data map: $data');
           setState(() {
-          // Judge 01
-          if (data['Judge01'] != null) {
-            final j1 = data['Judge01'] as Map<dynamic, dynamic>;
-            leftJ1acc = _parseDouble(j1['Acc']);
-            leftJ1pres = _parseDouble(j1['Pres']);
-            print('Judge01 - Acc: $leftJ1acc, Pres: $leftJ1pres');
-          }
-          
-          // Judge 02
-          if (data['Judge02'] != null) {
-            final j2 = data['Judge02'] as Map<dynamic, dynamic>;
-            leftJ2acc = _parseDouble(j2['Acc']);
-            leftJ2pres = _parseDouble(j2['Pres']);
-            print('Judge02 - Acc: $leftJ2acc, Pres: $leftJ2pres');
-          }
-          
-          // Judge 03
-          if (data['Judge03'] != null) {
-            final j3 = data['Judge03'] as Map<dynamic, dynamic>;
-            leftJ3acc = _parseDouble(j3['Acc']);
-            leftJ3pres = _parseDouble(j3['Pres']);
-            print('Judge03 - Acc: $leftJ3acc, Pres: $leftJ3pres');
-          }
-          
-          // Judge 04
-          if (data['Judge04'] != null) {
-            final j4 = data['Judge04'] as Map<dynamic, dynamic>;
-            leftJ4acc = _parseDouble(j4['Acc']);
-            leftJ4pres = _parseDouble(j4['Pres']);
-            print('Judge04 - Acc: $leftJ4acc, Pres: $leftJ4pres');
-          }
-          
-          // Judge 05
-          if (data['Judge05'] != null) {
-            final j5 = data['Judge05'] as Map<dynamic, dynamic>;
-            leftJ5acc = _parseDouble(j5['Acc']);
-            leftJ5pres = _parseDouble(j5['Pres']);
-            print('Judge05 - Acc: $leftJ5acc, Pres: $leftJ5pres');
-          }
-          
-          _calculateLeftScores();
-          _checkIfAllScoresFilled(); // Check if all scores are filled
-        });
+            // Read each judge's score (Judge01..Judge{numJudges}) into the lists
+            for (int i = 0; i < numJudges; i++) {
+              final judge = data[_judgeKey(i)];
+              if (judge is Map) {
+                leftAcc[i] = _parseDouble(judge['Acc']);
+                leftPres[i] = _parseDouble(judge['Pres']);
+                print('${_judgeKey(i)} - Acc: ${leftAcc[i]}, Pres: ${leftPres[i]}');
+              }
+            }
+
+            _calculateLeftScores();
+            _checkIfAllScoresFilled(); // Check if all scores are filled
+          });
         } catch (e) {
           print('Error parsing poomsae1_left data: $e');
         }
@@ -968,48 +907,18 @@ class _MainInterfaceState extends State<MainInterface> with SingleTickerProvider
           final data = event.snapshot.value as Map<dynamic, dynamic>;
           print('Data map: $data');
           setState(() {
-          // Judge 01
-          if (data['Judge01'] != null) {
-            final j1 = data['Judge01'] as Map<dynamic, dynamic>;
-            rightJ1acc = _parseDouble(j1['Acc']);
-            rightJ1pres = _parseDouble(j1['Pres']);
-            print('Judge01 Right - Acc: $rightJ1acc, Pres: $rightJ1pres');
-          }
-          
-          // Judge 02
-          if (data['Judge02'] != null) {
-            final j2 = data['Judge02'] as Map<dynamic, dynamic>;
-            rightJ2acc = _parseDouble(j2['Acc']);
-            rightJ2pres = _parseDouble(j2['Pres']);
-            print('Judge02 Right - Acc: $rightJ2acc, Pres: $rightJ2pres');
-          }
-          
-          // Judge 03
-          if (data['Judge03'] != null) {
-            final j3 = data['Judge03'] as Map<dynamic, dynamic>;
-            rightJ3acc = _parseDouble(j3['Acc']);
-            rightJ3pres = _parseDouble(j3['Pres']);
-            print('Judge03 Right - Acc: $rightJ3acc, Pres: $rightJ3pres');
-          }
-          
-          // Judge 04
-          if (data['Judge04'] != null) {
-            final j4 = data['Judge04'] as Map<dynamic, dynamic>;
-            rightJ4acc = _parseDouble(j4['Acc']);
-            rightJ4pres = _parseDouble(j4['Pres']);
-            print('Judge04 Right - Acc: $rightJ4acc, Pres: $rightJ4pres');
-          }
-          
-          // Judge 05
-          if (data['Judge05'] != null) {
-            final j5 = data['Judge05'] as Map<dynamic, dynamic>;
-            rightJ5acc = _parseDouble(j5['Acc']);
-            rightJ5pres = _parseDouble(j5['Pres']);
-            print('Judge05 Right - Acc: $rightJ5acc, Pres: $rightJ5pres');
-          }
-          
-          _calculateRightScores();
-        });
+            // Read each judge's score (Judge01..Judge{numJudges}) into the lists
+            for (int i = 0; i < numJudges; i++) {
+              final judge = data[_judgeKey(i)];
+              if (judge is Map) {
+                rightAcc[i] = _parseDouble(judge['Acc']);
+                rightPres[i] = _parseDouble(judge['Pres']);
+                print('${_judgeKey(i)} Right - Acc: ${rightAcc[i]}, Pres: ${rightPres[i]}');
+              }
+            }
+
+            _calculateRightScores();
+          });
         } catch (e) {
           print('Error parsing poomsae2_right data: $e');
         }
@@ -1023,93 +932,63 @@ class _MainInterfaceState extends State<MainInterface> with SingleTickerProvider
 
   void _calculateLeftScores() {
     print('📊 Calculating Left Scores...');
-    
-    // Calculate average accuracy if all 5 accuracy scores are filled
+
+    // Calculate trimmed-mean accuracy once every judge has scored
     if (_checkLeftAccuracyFilled()) {
-      List<double> accScores = [leftJ1acc, leftJ2acc, leftJ3acc, leftJ4acc, leftJ5acc];
-      accScores.sort();
-      
-      // Always use indices [1], [2], [3] from sorted array (middle 3 positions)
-      // Index [0] is lowest (RED), index [4] is highest (RED)
-      poomsae1AveAcc = (accScores[1] + accScores[2] + accScores[3]) / 3;
-      print('Left Acc Scores: $accScores');
-      print('Left Avg Acc (middle 3 at indices 1,2,3): $poomsae1AveAcc');
+      poomsae1AveAcc = _trimmedMean(leftAcc);
+      print('Left Acc Scores: $leftAcc');
+      print('Left Avg Acc (trimmed mean of $numJudges): $poomsae1AveAcc');
     } else {
       poomsae1AveAcc = 0.0;
     }
-    
-    // Calculate average presentation if all 5 presentation scores are filled
+
+    // Calculate trimmed-mean presentation once every judge has scored
     if (_checkLeftPresentationFilled()) {
-      List<double> presScores = [leftJ1pres, leftJ2pres, leftJ3pres, leftJ4pres, leftJ5pres];
-      presScores.sort();
-      
-      // Always use indices [1], [2], [3] from sorted array (middle 3 positions)
-      // Index [0] is lowest (RED), index [4] is highest (RED)
-      poomsae1AvePres = (presScores[1] + presScores[2] + presScores[3]) / 3;
-      print('Left Pres Scores: $presScores');
-      print('Left Avg Pres (middle 3 at indices 1,2,3): $poomsae1AvePres');
+      poomsae1AvePres = _trimmedMean(leftPres);
+      print('Left Pres Scores: $leftPres');
+      print('Left Avg Pres (trimmed mean of $numJudges): $poomsae1AvePres');
     } else {
       poomsae1AvePres = 0.0;
     }
-    
+
     // Update total
     poomsae1total = poomsae1AveAcc + poomsae1AvePres;
     print('Poomsae1 Total: $poomsae1total');
     
-    // Check if all left scores are filled and show Update button if in waitingFirstScore state
-    if (gameState == 'waitingFirstScore' && poomsae1AveAcc != 0.0 && poomsae1AvePres != 0.0) {
-      setState(() {
-        showUpdateButton = true;
-      });
-      print('✅ All first round scores filled - Update button shown');
-    }
-    
+    // Show the Update button only once we are waiting and every judge is in.
+    _refreshUpdateButton();
+
     _calculateMainScore();
   }
 
   void _calculateRightScores() {
     print('📊 Calculating Right Scores...');
     
-    // Calculate average accuracy if all 5 accuracy scores are filled
+    // Calculate trimmed-mean accuracy once every judge has scored
     if (_checkRightAccuracyFilled()) {
-      List<double> accScores = [rightJ1acc, rightJ2acc, rightJ3acc, rightJ4acc, rightJ5acc];
-      accScores.sort();
-      
-      // Always use indices [1], [2], [3] from sorted array (middle 3 positions)
-      // Index [0] is lowest (RED), index [4] is highest (RED)
-      poomsae2AveAcc = (accScores[1] + accScores[2] + accScores[3]) / 3;
-      print('Right Acc Scores: $accScores');
-      print('Right Avg Acc (middle 3 at indices 1,2,3): $poomsae2AveAcc');
+      poomsae2AveAcc = _trimmedMean(rightAcc);
+      print('Right Acc Scores: $rightAcc');
+      print('Right Avg Acc (trimmed mean of $numJudges): $poomsae2AveAcc');
     } else {
       poomsae2AveAcc = 0.0;
     }
-    
-    // Calculate average presentation if all 5 presentation scores are filled
+
+    // Calculate trimmed-mean presentation once every judge has scored
     if (_checkRightPresentationFilled()) {
-      List<double> presScores = [rightJ1pres, rightJ2pres, rightJ3pres, rightJ4pres, rightJ5pres];
-      presScores.sort();
-      
-      // Always use indices [1], [2], [3] from sorted array (middle 3 positions)
-      // Index [0] is lowest (RED), index [4] is highest (RED)
-      poomsae2AvePres = (presScores[1] + presScores[2] + presScores[3]) / 3;
-      print('Right Pres Scores: $presScores');
-      print('Right Avg Pres (middle 3 at indices 1,2,3): $poomsae2AvePres');
+      poomsae2AvePres = _trimmedMean(rightPres);
+      print('Right Pres Scores: $rightPres');
+      print('Right Avg Pres (trimmed mean of $numJudges): $poomsae2AvePres');
     } else {
       poomsae2AvePres = 0.0;
     }
-    
+
     // Update total
     poomsae2total = poomsae2AveAcc + poomsae2AvePres;
     print('Poomsae2 Total: $poomsae2total');
     
-    // Check if all right scores are filled and show Update button if in waitingFinalScore state
-    if (gameState == 'waitingFinalScore' && poomsae2AveAcc != 0.0 && poomsae2AvePres != 0.0) {
-      setState(() {
-        showUpdateButton = true;
-      });
-      print('✅ All final scores filled - Update button shown');
-    }
-    
+    // Show the Update button only once we are waiting and every judge is in.
+    _refreshUpdateButton();
+
     _calculateMainScore();
   }
 
@@ -1349,32 +1228,29 @@ class _MainInterfaceState extends State<MainInterface> with SingleTickerProvider
                               ],
                             ),
                             SizedBox(height: size.height * 0.001),
-                            ...List.generate(5, (i) {
-                              final judges = [
-                                {'num': 'J1', 'acc': leftJ1acc, 'pres': leftJ1pres},
-                                {'num': 'J2', 'acc': leftJ2acc, 'pres': leftJ2pres},
-                                {'num': 'J3', 'acc': leftJ3acc, 'pres': leftJ3pres},
-                                {'num': 'J4', 'acc': leftJ4acc, 'pres': leftJ4pres},
-                                {'num': 'J5', 'acc': leftJ5acc, 'pres': leftJ5pres},
-                              ];
-                              final accScore = judges[i]['acc'] as double;
-                              final presScore = judges[i]['pres'] as double;
+                            ...List.generate(numJudges, (i) {
+                              final accScore = leftAcc[i];
+                              final presScore = leftPres[i];
+                              // Only reveal the first-round scores after the
+                              // first Update is pressed - they stay hidden while
+                              // the round runs and while waiting for judges.
+                              final bool showLeftScores = _shouldShowLeftBottomPanel();
                               return Padding(
                                 padding: const EdgeInsets.only(bottom: 2),
                                 child: Row(
                                   mainAxisAlignment: MainAxisAlignment.center,
                                   children: [
-                                    buildScoreBox(judges[i]['num'] as String, Colors.grey, boxSize),
+                                    buildScoreBox('J${i + 1}', Colors.grey, boxSize),
                                     const SizedBox(width: 4),
                                     buildScoreBox(
-                                      (gameState != 'idle' && gameState != 'waitingFirstScore' && accScore != 0.0) ? accScore.toStringAsFixed(2) : '', 
-                                      _getLeftAccuracyColor(accScore, i), 
+                                      (showLeftScores && accScore != 0.0) ? accScore.toStringAsFixed(2) : '',
+                                      _getLeftAccuracyColor(accScore, i),
                                       boxSize
                                     ),
                                     const SizedBox(width: 4),
                                     buildScoreBox(
-                                      (gameState != 'idle' && gameState != 'waitingFirstScore' && presScore != 0.0) ? presScore.toStringAsFixed(2) : '', 
-                                      _getLeftPresentationColor(presScore, i), 
+                                      (showLeftScores && presScore != 0.0) ? presScore.toStringAsFixed(2) : '',
+                                      _getLeftPresentationColor(presScore, i),
                                       boxSize
                                     ),
                                   ],
@@ -1574,37 +1450,32 @@ class _MainInterfaceState extends State<MainInterface> with SingleTickerProvider
                               ],
                             ),
                             SizedBox(height: size.height * 0.001),
-                            ...List.generate(5, (i) {
-                              final judges = [
-                                {'num': 'J1', 'acc': rightJ1acc, 'pres': rightJ1pres},
-                                {'num': 'J2', 'acc': rightJ2acc, 'pres': rightJ2pres},
-                                {'num': 'J3', 'acc': rightJ3acc, 'pres': rightJ3pres},
-                                {'num': 'J4', 'acc': rightJ4acc, 'pres': rightJ4pres},
-                                {'num': 'J5', 'acc': rightJ5acc, 'pres': rightJ5pres},
-                              ];
-                              final accScore = judges[i]['acc'] as double;
-                              final presScore = judges[i]['pres'] as double;
-                              // Show right side scores during second round, waiting for final, and after final Update
-                              bool showRightScores = gameState == 'secondRound' || gameState == 'showFinalResult';
-                              
+                            ...List.generate(numJudges, (i) {
+                              final accScore = rightAcc[i];
+                              final presScore = rightPres[i];
+                              // Only reveal the second-round scores after the
+                              // final Update is pressed - they stay hidden while
+                              // the round runs and while waiting for judges.
+                              bool showRightScores = gameState == 'showFinalResult';
+
                               return Padding(
                                 padding: const EdgeInsets.only(bottom: 2),
                                 child: Row(
                                   mainAxisAlignment: MainAxisAlignment.center,
                                   children: [
                                     buildScoreBox(
-                                      (showRightScores && presScore != 0.0) ? presScore.toStringAsFixed(2) : '', 
-                                      _getRightPresentationColor(presScore, i), 
+                                      (showRightScores && presScore != 0.0) ? presScore.toStringAsFixed(2) : '',
+                                      _getRightPresentationColor(presScore, i),
                                       boxSize
                                     ),
                                     const SizedBox(width: 4),
                                     buildScoreBox(
-                                      (showRightScores && accScore != 0.0) ? accScore.toStringAsFixed(2) : '', 
-                                      _getRightAccuracyColor(accScore, i), 
+                                      (showRightScores && accScore != 0.0) ? accScore.toStringAsFixed(2) : '',
+                                      _getRightAccuracyColor(accScore, i),
                                       boxSize
                                     ),
                                     const SizedBox(width: 4),
-                                    buildScoreBox(judges[i]['num'] as String, Colors.grey, boxSize),
+                                    buildScoreBox('J${i + 1}', Colors.grey, boxSize),
                                   ],
                                 ),
                               );

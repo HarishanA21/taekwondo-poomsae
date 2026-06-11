@@ -8,6 +8,7 @@ import '../models/player.dart';
 import '../models/judge_credentials.dart';
 import '../services/room_service.dart';
 import 'scoring_display_screen.dart';
+import 'tournament_results_screen.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 class TournamentExecutionScreen extends StatefulWidget {
@@ -31,6 +32,8 @@ class _TournamentExecutionScreenState extends State<TournamentExecutionScreen> {
   String? _selectedPoomsae02;
   final TextEditingController _roundTimeController = TextEditingController(text: '60');
   int _roundTimeSeconds = 60; // Default 60 seconds
+  final TextEditingController _breakTimeController = TextEditingController(text: '30');
+  int _breakTimeSeconds = 30; // Default 30 seconds break between rounds
   
   static const List<String> _poomsaeOptions = [
     'Taegeuk 1',
@@ -70,6 +73,8 @@ class _TournamentExecutionScreenState extends State<TournamentExecutionScreen> {
     _listenToPlayerScores();
     _loadRoundTime();
     _roundTimeController.addListener(_onRoundTimeChanged);
+    _loadBreakTime();
+    _breakTimeController.addListener(_onBreakTimeChanged);
   }
   
   @override
@@ -77,6 +82,7 @@ class _TournamentExecutionScreenState extends State<TournamentExecutionScreen> {
     _devicesSubscription?.cancel();
     _playersSubscription?.cancel();
     _roundTimeController.dispose();
+    _breakTimeController.dispose();
     super.dispose();
   }
   
@@ -121,7 +127,49 @@ class _TournamentExecutionScreenState extends State<TournamentExecutionScreen> {
       }
     }
   }
-  
+
+  Future<void> _loadBreakTime() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      if (prefs != null) {
+        final savedTime = prefs.getInt('breakTime_${widget.tournament.id}');
+        if (savedTime != null && savedTime > 0) {
+          if (mounted) {
+            setState(() {
+              _breakTimeSeconds = savedTime;
+              _breakTimeController.text = savedTime.toString();
+            });
+          }
+        }
+      }
+    } catch (e) {
+      print('Error loading break time: $e');
+      // Continue with default value if loading fails
+    }
+  }
+
+  void _onBreakTimeChanged() {
+    final timeText = _breakTimeController.text;
+    if (timeText.isNotEmpty) {
+      final time = int.tryParse(timeText);
+      if (time != null && time > 0) {
+        setState(() {
+          _breakTimeSeconds = time;
+        });
+        // Save to SharedPreferences (async, don't await)
+        SharedPreferences.getInstance().then((prefs) {
+          if (prefs != null) {
+            prefs.setInt('breakTime_${widget.tournament.id}', time).catchError((e) {
+              print('Error saving break time: $e');
+            });
+          }
+        }).catchError((e) {
+          print('Error getting SharedPreferences: $e');
+        });
+      }
+    }
+  }
+
   void _listenToPlayerScores() {
     _playersSubscription?.cancel();
     _playersSubscription = FirebaseFirestore.instance
@@ -545,6 +593,96 @@ class _TournamentExecutionScreenState extends State<TournamentExecutionScreen> {
                       ),
                       const SizedBox(height: 30),
                       
+                      // Break Time Input Section (applied to every match)
+                      Container(
+                        padding: const EdgeInsets.all(20),
+                        decoration: BoxDecoration(
+                          color: Colors.white.withOpacity(0.1),
+                          borderRadius: BorderRadius.circular(15),
+                          border: Border.all(
+                            color: Colors.orange.withOpacity(0.5),
+                            width: 1,
+                          ),
+                        ),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              'BREAK TIME (SECONDS)',
+                              style: GoogleFonts.acme(
+                                fontSize: 16,
+                                fontWeight: FontWeight.bold,
+                                color: Colors.white,
+                                letterSpacing: 1,
+                              ),
+                            ),
+                            const SizedBox(height: 10),
+                            Row(
+                              children: [
+                                Expanded(
+                                  child: TextField(
+                                    controller: _breakTimeController,
+                                    keyboardType: TextInputType.number,
+                                    inputFormatters: [
+                                      FilteringTextInputFormatter.digitsOnly,
+                                    ],
+                                    style: GoogleFonts.acme(
+                                      fontSize: 18,
+                                      color: Colors.white,
+                                    ),
+                                    decoration: InputDecoration(
+                                      hintText: 'Enter break time in seconds',
+                                      hintStyle: GoogleFonts.acme(
+                                        color: Colors.white70,
+                                      ),
+                                      filled: true,
+                                      fillColor: Colors.white.withOpacity(0.1),
+                                      border: OutlineInputBorder(
+                                        borderRadius: BorderRadius.circular(10),
+                                        borderSide: BorderSide(
+                                          color: Colors.orange.withOpacity(0.5),
+                                        ),
+                                      ),
+                                      enabledBorder: OutlineInputBorder(
+                                        borderRadius: BorderRadius.circular(10),
+                                        borderSide: BorderSide(
+                                          color: Colors.orange.withOpacity(0.5),
+                                        ),
+                                      ),
+                                      focusedBorder: OutlineInputBorder(
+                                        borderRadius: BorderRadius.circular(10),
+                                        borderSide: const BorderSide(
+                                          color: Colors.orange,
+                                          width: 2,
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                                const SizedBox(width: 10),
+                                Container(
+                                  padding: const EdgeInsets.symmetric(horizontal: 15, vertical: 12),
+                                  decoration: BoxDecoration(
+                                    color: Colors.orange.withOpacity(0.3),
+                                    borderRadius: BorderRadius.circular(10),
+                                    border: Border.all(color: Colors.orange),
+                                  ),
+                                  child: Text(
+                                    _formatTime(_breakTimeSeconds),
+                                    style: GoogleFonts.acme(
+                                      fontSize: 18,
+                                      fontWeight: FontWeight.bold,
+                                      color: Colors.white,
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(height: 30),
+
                       // Poomsae Selection Section
                       Text(
                         'POOMSAE SELECTION',
@@ -778,12 +916,155 @@ class _TournamentExecutionScreenState extends State<TournamentExecutionScreen> {
                       ...widget.tournament.players.map((player) {
                         return _buildPlayerCard(context, player);
                       }).toList(),
+
+                      const SizedBox(height: 30),
+
+                      // End Tournament -> show final results / podium
+                      SizedBox(
+                        width: double.infinity,
+                        height: 56,
+                        child: ElevatedButton.icon(
+                          onPressed: _endTournament,
+                          icon: const Icon(Icons.emoji_events),
+                          label: Text(
+                            'END TOURNAMENT',
+                            style: GoogleFonts.acme(
+                              fontSize: 18,
+                              fontWeight: FontWeight.bold,
+                              letterSpacing: 1,
+                            ),
+                          ),
+                          style: ElevatedButton.styleFrom(
+                            backgroundColor: Colors.amber.shade700,
+                            foregroundColor: Colors.black,
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(14),
+                            ),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(height: 20),
                     ],
                   ),
                 ),
               ),
             ],
           ),
+        ),
+      ),
+    );
+  }
+
+  // Backup option: if something goes wrong during a performance, restart that
+  // player's match from the very beginning. Clears the player's saved scores
+  // and opens the scoring screen fresh.
+  Future<void> _restartPlayer(Player player) async {
+    if (_selectedPoomsae01 == null || _selectedPoomsae02 == null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            'Please select both Poomsae before restarting',
+            style: GoogleFonts.acme(),
+          ),
+          backgroundColor: Colors.orange,
+        ),
+      );
+      return;
+    }
+
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        backgroundColor: Colors.grey.shade900,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+        title: Text(
+          'Restart match?',
+          style: GoogleFonts.acme(color: Colors.white, fontWeight: FontWeight.bold),
+        ),
+        content: Text(
+          "This will clear ${player.name}'s scores and start the performance again from the beginning.",
+          style: GoogleFonts.acme(color: Colors.white70),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext, false),
+            child: Text('Cancel', style: GoogleFonts.acme(color: Colors.white70)),
+          ),
+          ElevatedButton(
+            style: ElevatedButton.styleFrom(backgroundColor: Colors.redAccent),
+            onPressed: () => Navigator.pop(dialogContext, true),
+            child: Text('Restart', style: GoogleFonts.acme(color: Colors.white)),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true) return;
+
+    // Reset the player's stored scores so the card flips back to "not started".
+    try {
+      await FirebaseFirestore.instance
+          .collection('tournaments')
+          .doc(widget.tournament.id)
+          .collection('players')
+          .doc(player.id)
+          .set({
+        'firstRoundScore': 0,
+        'secondRoundScore': 0,
+        'totalScore': 0,
+        'status': 'pending',
+      }, SetOptions(merge: true));
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('Error resetting player: $e'),
+            backgroundColor: Colors.red,
+          ),
+        );
+      }
+      return;
+    }
+
+    // Open the scoring screen fresh (admin presses Start there to begin).
+    if (mounted) {
+      Navigator.push(
+        context,
+        MaterialPageRoute(
+          builder: (context) => ScoringDisplayScreen(
+            tournament: widget.tournament,
+            roomId: widget.roomId,
+            playerId: player.id,
+            playerName: player.name,
+            teamName: player.teamName,
+            coachName: player.coachName,
+            poomsae01: _selectedPoomsae01,
+            poomsae02: _selectedPoomsae02,
+            roundTimeSeconds: _roundTimeSeconds,
+            breakTimeSeconds: _breakTimeSeconds,
+          ),
+        ),
+      );
+    }
+  }
+
+  void _endTournament() {
+    // Rank every participant by their total score (highest first).
+    final ranked = widget.tournament.players
+        .map((player) => PlayerResult(
+              name: player.name,
+              teamName: player.teamName,
+              score: _playerScores[player.id] ?? 0.0,
+            ))
+        .toList()
+      ..sort((a, b) => b.score.compareTo(a.score));
+
+    Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (context) => TournamentResultsScreen(
+          tournamentId: widget.tournament.id,
+          tournamentName: widget.tournament.tournamentName,
+          results: ranked,
         ),
       ),
     );
@@ -990,6 +1271,31 @@ class _TournamentExecutionScreenState extends State<TournamentExecutionScreen> {
                         ),
                       ],
                     ),
+                    const SizedBox(height: 12),
+                    // Restart this performer's match from the beginning (backup)
+                    SizedBox(
+                      width: 150,
+                      height: 44,
+                      child: ElevatedButton.icon(
+                        onPressed: () => _restartPlayer(player),
+                        icon: const Icon(Icons.refresh, size: 18),
+                        label: Text(
+                          'RESTART',
+                          style: GoogleFonts.acme(
+                            fontSize: 13,
+                            fontWeight: FontWeight.bold,
+                            letterSpacing: 0.5,
+                          ),
+                        ),
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: Colors.redAccent,
+                          foregroundColor: Colors.white,
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(12),
+                          ),
+                        ),
+                      ),
+                    ),
                   ],
                 )
               : Column(
@@ -1029,6 +1335,7 @@ class _TournamentExecutionScreenState extends State<TournamentExecutionScreen> {
                                   poomsae01: _selectedPoomsae01,
                                   poomsae02: _selectedPoomsae02,
                                   roundTimeSeconds: _roundTimeSeconds,
+                                  breakTimeSeconds: _breakTimeSeconds,
                                 ),
                               ),
                             );

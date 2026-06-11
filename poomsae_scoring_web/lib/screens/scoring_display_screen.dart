@@ -12,6 +12,7 @@ class ScoringDisplayScreen extends StatelessWidget {
   final String? poomsae01;
   final String? poomsae02;
   final int roundTimeSeconds;
+  final int breakTimeSeconds;
 
   const ScoringDisplayScreen({
     super.key,
@@ -24,6 +25,7 @@ class ScoringDisplayScreen extends StatelessWidget {
     this.poomsae01,
     this.poomsae02,
     this.roundTimeSeconds = 60,
+    this.breakTimeSeconds = 30,
   });
 
   @override
@@ -39,6 +41,7 @@ class ScoringDisplayScreen extends StatelessWidget {
         playerId: playerId,
         tournament: tournament,
         roundTimeSeconds: roundTimeSeconds,
+        breakTimeSeconds: breakTimeSeconds,
       ),
     );
   }

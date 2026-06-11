@@ -9,20 +9,15 @@ class RoomService {
   final FirebaseFirestore _firestore = FirebaseFirestore.instance;
   final DatabaseReference _databaseRef = FirebaseDatabase.instance.ref();
 
-  // Generate random email and password
+  // Simple, easy-to-type email per judge, e.g. judge1@poomsae.com
   String _generateRandomEmail(int index) {
-    final random = Random();
-    final randomNum = random.nextInt(9999);
-    return 'judge${index}_${randomNum}@poomsae.com';
+    return 'judge$index@poomsae.com';
   }
 
+  // Short, numbers-only password (7 digits), e.g. "4821037"
   String _generateRandomPassword() {
-    const chars = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789';
     final random = Random();
-    return String.fromCharCodes(Iterable.generate(
-      8,
-      (_) => chars.codeUnitAt(random.nextInt(chars.length)),
-    ));
+    return (1000000 + random.nextInt(9000000)).toString();
   }
 
   // Generate judge credentials
@@ -58,7 +53,10 @@ class RoomService {
         status: 'waiting',
       );
 
-      final docRef = await _firestore.collection('rooms').add(room.toMap());
+      final docRef = await _firestore.collection('rooms').add({
+        ...room.toMap(),
+        'credentialsCreatedAt': DateTime.now().toIso8601String(),
+      });
       final roomId = docRef.id;
 
       // Also create in Realtime Database for real-time device tracking

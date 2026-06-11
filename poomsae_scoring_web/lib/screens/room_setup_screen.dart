@@ -73,37 +73,20 @@ class _RoomSetupScreenState extends State<RoomSetupScreen> {
           _roomService.cleanupInvalidJudgeNodes(existingRoomId);
           
           // Sync credentials from Firestore to Realtime Database to ensure they match
+          // (no-op when they already match, so judges keep their existing logins).
           _roomService.syncCredentialsToRealtimeDatabase(existingRoomId);
-          
-          // Check if credentials need to be refreshed (after 24 hours)
-          if (_roomService.shouldRefreshCredentials(_credentialsCreatedAt)) {
-            _autoRefreshCredentials();
-          }
+
+          // NOTE: We intentionally do NOT auto-refresh/regenerate credentials when
+          // re-entering a room. The admin can leave the tournament and come back and
+          // the judges keep the same credentials they logged in with. A manual
+          // "Refresh" button is still available if new credentials are ever needed.
         }
       }
     } catch (e) {
       print('Error checking existing room: $e');
     }
   }
-  
-  Future<void> _autoRefreshCredentials() async {
-    if (_roomId == null || _judges.isEmpty) return;
-    
-    // Show a message that credentials are being refreshed
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(
-          'Credentials expired. Refreshing automatically...',
-          style: GoogleFonts.acme(),
-        ),
-        backgroundColor: Colors.orange,
-        duration: const Duration(seconds: 3),
-      ),
-    );
-    
-    await _refreshCredentials();
-  }
-  
+
   Future<void> _syncCredentials() async {
     if (_roomId == null) return;
     
